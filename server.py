@@ -25,6 +25,15 @@ app = FastAPI(title="Python Runner API")
 VFS_WRITABLE_PATH = "./.uet-coding-fs"
 session: eryx.Session
 
+
+def create_session():
+    global session
+    session = eryx.Session(
+        result_variable="",
+        volumes=[(VFS_WRITABLE_PATH, "/data", False)],
+    )
+
+
 # Enable CORS for frontend access
 app.add_middleware(
     CORSMiddleware,
@@ -34,6 +43,7 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["*"],
 )
+
 
 # Add middleware to handle preflight requests with Private Network Access
 @app.middleware("http")
@@ -72,27 +82,30 @@ def run_code(req: RunRequest):
 
     logger.info(f"Code:\n```py\n{code if len(code) < 500 else code[:500] + '...'}\n```")
 
-    if req.input:
-        testInput = req.input.strip()
+    try:
+        if req.input:
+            testInput = req.input.strip()
 
-        logger.info(f"Input:\n```\n{testInput!r}\n``` ({len(testInput)} characters)")
+            logger.info(
+                f"Input:\n```\n{testInput!r}\n``` ({len(testInput)} characters)"
+            )
 
-        # inject input into current session
-        _ = session.execute(f"""
+            # inject input into current session
+            _ = session.execute(f"""
 import sys
 import io
 sys.stdin = io.StringIO({testInput!r})
 """)
 
-        # clear sys & io variable
-        session.clear_state()
+            # clear sys & io variable
+            session.clear_state()
 
-    try:
         token = eryx.CancelToken()
-        Timer(req.timeout if req.timeout and req.timeout <= 15 else 15, token.cancel).start()
+        Timer(
+            req.timeout if req.timeout and req.timeout <= 10 else 10, token.cancel
+        ).start()
 
         result = session.execute(code, cancel=token)
-        session.reset()
 
         return RunResult(
             stdout=result.stdout_text,
@@ -111,6 +124,8 @@ sys.stdin = io.StringIO({testInput!r})
         return RunResult(
             stdout="", stderr="", exit_code=None, timed_out=False, error=str(e)
         )
+    finally:
+        session.reset()
 
 
 @app.get("/health")
@@ -129,10 +144,7 @@ if __name__ == "__main__":
         raise
 
     # create WASM sandbox session
-    session = eryx.Session(
-        result_variable="",
-        volumes=[(VFS_WRITABLE_PATH, "/data", False)],
-    )
+    create_session()
     logger.info("Created WASM sandbox.")
 
     uvicorn.run("__main__:app", host="127.0.0.1", port=8001, reload=False)
