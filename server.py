@@ -87,7 +87,7 @@ def run_code(req: RunRequest):
             testInput = req.input.strip()
 
             logger.info(
-                f"Input:\n```\n{testInput!r}\n``` ({len(testInput)} characters)"
+                f"Input:\n```\n{testInput}\n``` ({len(testInput)} characters)"
             )
 
             # inject input into current session
@@ -120,7 +120,7 @@ sys.stdin = io.StringIO({testInput!r})
             exit_code=None,
             timed_out=True,
         )
-    except eryx.ExecutionError as e:
+    except Exception as e:
         return RunResult(
             stdout="", stderr="", exit_code=None, timed_out=False, error=str(e)
         )
